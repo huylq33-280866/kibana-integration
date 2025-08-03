@@ -10,9 +10,20 @@ filebeat.inputs:
 
 processors:
   - add_docker_metadata: ~
+  - drop_event:
+      when:
+        or:
+          - equals:
+              container.labels.com_docker_compose_service: "apm-server"
+          - equals:
+              container.labels.com_docker_compose_service: "filebeat"
+          - equals:
+              container.labels.com_docker_compose_service: "elasticsearch"
+          - equals:
+              container.labels.com_docker_compose_service: "kibana"
 
 output.elasticsearch:
-  hosts: ["http://elasticsearch:9200"]
+  hosts: [ "http://elasticsearch:9200" ]
   index: "docker-logs-%{+yyyy.MM.dd}"
 
 setup.template:
