@@ -1,0 +1,7 @@
+spring:
+  application:
+    name: customer-service
+feign:
+  client:
+    payment-service:
+      url: http://payment-service:8081

@@ -1,0 +1,23 @@
+filebeat.inputs:
+  - type: container
+    paths:
+      - /var/lib/docker/containers/*/*.log
+    json.message_key: log
+    json.keys_under_root: true
+    multiline.pattern: '^\s'
+    multiline.negate: true
+    multiline.match: after
+
+processors:
+  - add_docker_metadata: ~
+
+output.elasticsearch:
+  hosts: ["http://elasticsearch:9200"]
+  index: "docker-logs-%{+yyyy.MM.dd}"
+
+setup.template:
+  name: "docker-logs"
+  pattern: "docker-logs-*"
+
+setup.kibana:
+  host: "kibana:5601"

@@ -1,0 +1,117 @@
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3 # Use a specific version
+    container_name: elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - xpack.security.http.ssl.enabled=false
+      - xpack.security.transport.ssl.enabled=false
+      - ELASTIC_PASSWORD=123123aA@ # Set a strong password here
+    ports:
+      - "9200:9200"
+    volumes:
+      - esdata:/usr/share/elasticsearch/data # Persist data
+    networks:
+      - elk
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.15.3 # Version MUST match Elasticsearch
+    container_name: kibana
+    ports:
+      - "5601:5601"
+    environment:
+      # Point Kibana to the Elasticsearch container using its service name
+      - ELASTICSEARCH_HOSTS=["http://elasticsearch:9200"]
+      # Use the password you set in the elasticsearch service
+      - ELASTICSEARCH_USERNAME=dev
+      - ELASTICSEARCH_PASSWORD=123123aA@
+      # Disable SSL verification for the self-signed certificate (dev only)
+      - ELASTICSEARCH_SSL_VERIFICATIONMODE=none
+    depends_on:
+      - elasticsearch
+    networks:
+      - elk
+
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:8.15.3
+    container_name: filebeat
+    user: root
+    volumes:
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./filebeat.docker.yml:/usr/share/filebeat/filebeat.yml:ro
+    depends_on:
+      - elasticsearch
+    command: bash -c "chmod go-w /usr/share/filebeat/filebeat.yml || true && filebeat -e -strict.perms=false"
+    networks:
+      - elk
+
+  apm-server:
+    image: docker.elastic.co/apm/apm-server:8.15.3
+    container_name: apm-server
+    ports:
+      - "8200:8200"
+    depends_on:
+      - elasticsearch
+      - kibana
+    networks:
+      - elk
+    command: >
+      apm-server -e
+        -E apm-server.host=0.0.0.0:8200
+        -E output.elasticsearch.hosts=["http://elasticsearch:9200"]
+        -E setup.kibana.host="http://kibana:5601"
+
+  customer-service:
+    ports:
+      - "8080:8080"
+    build:
+      context: ./customer-service
+      dockerfile: Dockerfile
+    container_name: customer-service
+    networks:
+      - elk
+    depends_on:
+      - elasticsearch
+      - apm-server
+    environment:
+      - SPRING_PROFILES_ACTIVE=local
+
+  payment-service:
+    ports:
+      - "8081:8081"
+    build:
+      context: ./payment-service
+      dockerfile: Dockerfile
+    container_name: payment-service
+    networks:
+      - elk
+    depends_on:
+      - elasticsearch
+      - apm-server
+    environment:
+      - SPRING_PROFILES_ACTIVE=local
+
+  accounting-service:
+    ports:
+      - "8082:8082"
+    build:
+      context: ./accounting-service
+      dockerfile: Dockerfile
+    container_name: accounting-service
+    networks:
+      - elk
+    depends_on:
+      - elasticsearch
+      - apm-server
+    environment:
+      - SPRING_PROFILES_ACTIVE=local
+
+volumes:
+  esdata: # Define the named volume
+    driver: local
+
+networks:
+  elk: # Define the network
+    driver: bridge
